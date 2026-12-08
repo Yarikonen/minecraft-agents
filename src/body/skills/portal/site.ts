@@ -66,25 +66,33 @@ function candidatesAround(center: Position, radius: number): readonly Candidate[
   return list.sort((a, b) => a.distance - b.distance)
 }
 
-function orientationAt(probe: BlockProbe, origin: Position): PortalSite | null {
+function orientationAt(
+  probe: BlockProbe,
+  origin: Position,
+  accepts?: (site: PortalSite) => boolean,
+): PortalSite | null {
   for (const axis of AXES)
     for (const side of SIDES) {
       const site: PortalSite = { origin, axis, side }
-      if (siteFits(probe, site)) return site
+      if (siteFits(probe, site) && (accepts === undefined || accepts(site))) return site
     }
   return null
 }
 
-/** The nearest site that fits within `radius` blocks of `center` (the builder's feet), or null. */
+/**
+ * The nearest site that fits within `radius` blocks of `center` (the builder's feet), or null. An
+ * `accepts` predicate (for example the bucket cast's lava clearance) narrows the choice further.
+ */
 export function findPortalSite(
   probe: BlockProbe,
   center: Position,
   radius = SEARCH_RADIUS_BLOCKS,
+  accepts?: (site: PortalSite) => boolean,
 ): PortalSite | null {
   const feetY = Math.floor(center.y)
   for (const { x, z } of candidatesAround(center, radius)) {
     const ground = groundLevel(probe, x, z, feetY - 1)
-    const site = ground === null ? null : orientationAt(probe, { x, y: ground, z })
+    const site = ground === null ? null : orientationAt(probe, { x, y: ground, z }, accepts)
     if (site) return site
   }
   return null

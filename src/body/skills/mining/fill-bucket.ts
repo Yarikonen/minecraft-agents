@@ -48,6 +48,10 @@ export async function fillBucket(ctx: BodyContext, liquid: Liquid): Promise<Skil
       () => withTimeout(ctx.bot.equip(empty, 'hand'), EQUIP_TIMEOUT_MS, 'equip bucket'),
       ctx.signal,
     )
+    await walkNear(ctx, { x: target.x, y: target.y, z: target.z }, 3, `walk to ${liquid}`)
+    // A bucket fills through the in-air use packet: the server ray-traces the look onto the source.
+    // Using the bucket ON the fluid block does nothing, and placeBlock with a bucket is refused by
+    // the server (both proved by sim/checks/bucket-cast-check.ts).
     await awaitAbortable(
       () =>
         withTimeout(
@@ -57,8 +61,7 @@ export async function fillBucket(ctx: BodyContext, liquid: Liquid): Promise<Skil
         ),
       ctx.signal,
     )
-    await walkNear(ctx, { x: target.x, y: target.y, z: target.z }, 3, `walk to ${liquid}`)
-    await awaitAbortable(() => ctx.bot.activateBlock(block), ctx.signal)
+    ctx.bot.activateItem()
     await ctx.clock.sleep(FILL_WAIT_MS)
   } catch (err) {
     if (ctx.signal?.aborted) return failed('CANCELLED', 'fill_bucket cancelled', took())

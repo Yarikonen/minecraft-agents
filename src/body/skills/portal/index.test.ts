@@ -3,6 +3,7 @@ import type { SkillHooks } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import { createSkillRegistry } from '../../skill-registry.js'
 import { missingForObsidianPortal } from './build-portal-obsidian.js'
+import { castPortalBucket, missingForBucketCast } from './cast-portal-bucket.js'
 import { registerPortalSkills } from './index.js'
 import { createPortalMemory } from './links.js'
 import { usePortal } from './use-portal.js'
@@ -19,16 +20,63 @@ describe('registerPortalSkills', () => {
   const registry = createSkillRegistry<BodyContext>()
   const skills = registerPortalSkills(registry)
 
-  it('registers build_portal_obsidian and use_portal without arguments', () => {
+  it('registers the obsidian build, the bucket cast and use_portal without arguments', () => {
     expect(registry.get('build_portal_obsidian')?.name).toBe('build_portal_obsidian')
+    expect(registry.get('cast_portal_bucket')?.name).toBe('cast_portal_bucket')
     expect(registry.get('use_portal')?.name).toBe('use_portal')
     expect(skills.buildPortalObsidian.prepare({}).success).toBe(true)
+    expect(skills.castPortalBucket.prepare({}).success).toBe(true)
+    expect(skills.castPortalBucket.prepare({ extra: 1 }).success).toBe(false)
     expect(skills.usePortal.prepare({}).success).toBe(true)
     expect(skills.usePortal.prepare({ extra: 1 }).success).toBe(false)
   })
 
   it('refuses to register the same names twice on one registry', () => {
     expect(() => registerPortalSkills(registry)).toThrow(/Duplicate skill/)
+  })
+})
+
+describe('cast_portal_bucket preconditions', () => {
+  it('names the water, the lighter and a bucket the lava can be carried in', () => {
+    expect(missingForBucketCast(fakeContext([]))).toEqual([
+      { need: 'water_bucket', count: 1 },
+      { need: 'flint_and_steel', count: 1 },
+      { need: 'bucket', count: 1 },
+    ])
+    const withWaterOnly = missingForBucketCast(fakeContext([{ name: 'water_bucket', count: 1 }]))
+    expect(withWaterOnly).toEqual([
+      { need: 'flint_and_steel', count: 1 },
+      { need: 'bucket', count: 1 },
+    ])
+  })
+
+  it('accepts the scenario kit: water bucket, two empty buckets and a lighter', () => {
+    const kit = [
+      { name: 'water_bucket', count: 1 },
+      { name: 'bucket', count: 2 },
+      { name: 'flint_and_steel', count: 1 },
+      { name: 'iron_pickaxe', count: 1 },
+    ]
+    expect(missingForBucketCast(fakeContext(kit))).toEqual([])
+  })
+
+  it('counts an already-filled lava bucket as a carrier', () => {
+    const kit = [
+      { name: 'lava_bucket', count: 1 },
+      { name: 'water_bucket', count: 1 },
+      { name: 'flint_and_steel', count: 1 },
+    ]
+    expect(missingForBucketCast(fakeContext(kit))).toEqual([])
+  })
+})
+
+describe('cast_portal_bucket cancellation', () => {
+  it('is cancelled at once when the signal is already aborted', async () => {
+    const ctx = {
+      ...fakeContext([{ name: 'water_bucket', count: 1 }], { signal: AbortSignal.abort() }),
+      memory: createPortalMemory(),
+    }
+    expect(await castPortalBucket(ctx)).toMatchObject({ ok: false, code: 'CANCELLED' })
   })
 })
 
